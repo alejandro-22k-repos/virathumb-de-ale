@@ -349,6 +349,12 @@ canvas#cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 22px 50px rgba(0,0,
 .contact-note{margin:14px 0 0;max-width:560px;padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.05) 55%,rgba(225,48,108,.12));-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid rgba(255,255,255,.26);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 14px 34px rgba(0,0,0,.30);color:var(--dim);font-size:14.5px;line-height:1.5;font-weight:600;animation:riseIn .7s var(--ease) .68s both}
 .contact-note b{color:#fff}
 @media(prefers-reduced-transparency:reduce){.contact-note{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(20,27,46,.97)}}
+.facebtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:14px;padding:17px 14px;border-radius:16px;background:linear-gradient(145deg,rgba(0,199,190,.92),rgba(0,122,255,.86) 55%,rgba(88,86,214,.92));-webkit-backdrop-filter:blur(16px) saturate(170%);backdrop-filter:blur(16px) saturate(170%);border:1px solid rgba(255,255,255,.5);color:#fff;font-weight:900;font-size:17px;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -10px 18px rgba(0,30,90,.30),0 14px 32px rgba(0,122,255,.36)}
+.facebtn:hover{transform:translateY(-2px)}
+.facebtn:disabled{opacity:.55;cursor:wait}
+.facebtn svg{flex:0 0 auto}
+.upload.ready{border-color:var(--accent);background:rgba(255,214,10,.16);color:var(--accent);animation:faceReady 1.4s ease-in-out infinite}
+@keyframes faceReady{50%{box-shadow:0 0 0 5px rgba(255,214,10,.18)}}
 </style>
 </head>
 <body>
@@ -422,9 +428,19 @@ canvas#cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 22px 50px rgba(0,0,
     </div>
 
     <div class="panel">
+    <h3 class="sec">Reemplazar un rostro con el tuyo</h3>
+    <p class="sec-sub">Tocá <b>Reconocer rostro</b> y la página busca las caras de la miniatura. Después tocá la cara que querés cambiar y subí tu foto: queda puesta justo ahí, recortada en óvalo. Si tu celular no reconoce caras solo, tocás el rostro con el dedo y listo. Tu foto no se sube a ningún servidor: todo pasa en tu celular.</p>
+    <button class="facebtn" id="faceBtn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="10" r="3.2"/><path d="M6.5 19c.8-2.4 2.9-3.6 5.5-3.6s4.7 1.2 5.5 3.6"/></svg><span id="faceBtnText">1 · Reconocer rostro</span></button>
+    <p class="selinfo" id="faceInfo">Primero elegí una portada con una persona y tocá «Reconocer rostro».</p>
+    <label class="upload" id="faceUploadLabel"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span id="faceUploadText">2 · Subir mi foto y reemplazar ese rostro</span><input type="file" accept="image/*" id="faceUpload" class="hidden"></label>
+    <p class="sec-sub">Después de ponerla, arrastrala con el dedo, pellizcá con dos dedos para el tamaño o usá los controles de «Recortar o reemplazar una parte».</p>
+    </div>
+
+    <div class="panel">
     <h3 class="sec">Recortar o reemplazar una parte</h3>
     <p class="sec-sub">Marcá con el dedo <b>cualquier parte</b> de la miniatura —una cara, una persona, un objeto, un texto— y borrala, movela o poné tu foto encima. Sirve para cualquier portada.</p>
     <div class="pills" id="toolPills">
+      <button class="pill" data-tool="face">◉ Tocar un rostro</button>
       <button class="pill" data-tool="rect">▭ Marcar rectángulo</button>
       <button class="pill" data-tool="ellipse">○ Marcar círculo</button>
       <button class="pill" data-tool="move">✋ Mover capa</button>
@@ -516,6 +532,7 @@ var state = {query:"MrBeast", sort:"views", template:null, canal:"La Biblia con 
 var img = null, mine = [], imgCrop = false;
 state.results = []; state.live = false; state.page = 1; state.cache = {}; state.searchToken = 0;
 var layers = [], selection = null, tool = "none", activeLayer = -1;
+var faces = [], facePicked = false;
 
 function $(id){return document.getElementById(id)}
 function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
@@ -797,7 +814,7 @@ Array.prototype.forEach.call(document.querySelectorAll(".step"),function(b){ b.o
 /* ---------- editor ---------- */
 function usarPlantilla(d){
   state.template=d;
-  layers=[]; selection=null; activeLayer=-1; refreshSelUI();
+  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; refreshSelUI(); updateFaceInfo();
   loadImg(d.img, "Plantilla de "+d.channel+" • "+d.viewsText, !!d.crop);
   if(!$("tema").value) $("tema").value=d.title;
   state.opts.zoom=1; state.opts.offX=0; state.opts.offY=0;
@@ -825,7 +842,7 @@ $("upload").onchange=function(e){
   var f=e.target.files[0]; if(!f) return;
   state.template=null;
   var rb=$("reaBtn"); rb.disabled=true; rb.textContent="Elegí una plantilla para analizar";
-  layers=[]; selection=null; activeLayer=-1; refreshSelUI();
+  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; refreshSelUI(); updateFaceInfo();
   loadImg(URL.createObjectURL(f),"Tu foto",false);
   showTab("editor");
 };
@@ -892,7 +909,8 @@ function drawTo(canvas,mode){
   }
   if(mode!=="export"){
     if(tool==="move"&&activeLayer>=0&&layers[activeLayer]) outlineBox(ctx,W,H,layers[activeLayer],"#FFFFFF");
-    if(selection) outlineBox(ctx,W,H,selection,"#FFD60A");
+    faces.forEach(function(f,i){ drawFaceMarker(ctx,W,H,f,i+1) });
+    if(selection) outlineBox(ctx,W,H,selection,facePicked?"#38C8FF":"#FFD60A");
   }
 }
 function draw(){ drawTo($("cv"),"preview") }
@@ -977,8 +995,11 @@ function drawLayers(ctx,W,H){
       var iw=L.img.naturalWidth||L.img.width, ih=L.img.naturalHeight||L.img.height;
       if(L.kind==="cut"){ ctx.drawImage(L.img,x,y,w,h); }
       else{
-        var s=Math.max(w/iw,h/ih), dw=iw*s, dh=ih*s;
-        ctx.drawImage(L.img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+        var s=Math.max(w/iw,h/ih)*(L.srcZoom||1), dw=iw*s, dh=ih*s;
+        var fx=(L.focusX==null?.5:L.focusX), fy=(L.focusY==null?.5:L.focusY);
+        var dx=Math.min(x,Math.max(x+w-dw,x+w/2-fx*dw));
+        var dy=Math.min(y,Math.max(y+h-dh,y+h/2-fy*dh));
+        ctx.drawImage(L.img,dx,dy,dw,dh);
       }
     }
     ctx.restore();
@@ -1068,6 +1089,163 @@ function makeErasePatch(sel){
   p.globalCompositeOperation="source-over";
   return patch;
 }
+/* ---------- reconocer rostro y reemplazarlo con tu foto ---------- */
+function faceBoxAt(cx,cy,wNorm){
+  var cv=$("cv");
+  var w=Math.min(.85,Math.max(.07,wNorm));
+  var h=Math.min(.92,w*cv.width/cv.height*1.25);
+  return {shape:"ellipse",
+    x:Math.min(1-w,Math.max(0,cx-w/2)),
+    y:Math.min(1-h,Math.max(0,cy-h/2)),w:w,h:h};
+}
+function drawFaceMarker(ctx,W,H,f,num){
+  var x=f.x*W,y=f.y*H,w=f.w*W,h=f.h*H;
+  ctx.save();
+  shapePath(ctx,x,y,w,h,"ellipse");
+  ctx.fillStyle="rgba(56,200,255,.13)"; ctx.fill();
+  ctx.strokeStyle="#38C8FF"; ctx.lineWidth=Math.max(3,W*.005);
+  ctx.setLineDash([W*.016,W*.011]); ctx.stroke(); ctx.setLineDash([]);
+  var r=Math.max(15,W*.021);
+  ctx.beginPath(); ctx.arc(x+w/2,y,r,0,Math.PI*2);
+  ctx.fillStyle="#38C8FF"; ctx.fill();
+  ctx.strokeStyle="#fff"; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle="#06283d"; ctx.font="900 "+Math.round(r*1.15)+"px Archivo,sans-serif";
+  ctx.textAlign="center"; ctx.textBaseline="middle";
+  ctx.fillText(""+num,x+w/2,y+1);
+  ctx.restore();
+}
+function updateFaceInfo(custom){
+  var el=$("faceInfo"); if(!el) return;
+  if(custom){ el.innerHTML=custom; return }
+  if(facePicked&&selection){
+    el.innerHTML="<b>Rostro marcado ✓</b> Ahora tocá el botón amarillo de abajo y subí tu foto: queda puesta justo en ese óvalo.";
+  }else if(faces.length){
+    el.innerHTML="<b>Encontré "+faces.length+(faces.length===1?" rostro":" rostros")+" ✓</b> Tocá en la miniatura la cara que querés reemplazar. Si no es esa, tocá cualquier otro rostro con el dedo.";
+  }else if(tool==="face"){
+    el.innerHTML="<b>Tocá el rostro</b> en la miniatura, justo en el centro de la cara. Si arrastrás el dedo, el óvalo se agranda o se achica.";
+  }else{
+    el.innerHTML="Primero elegí una portada con una persona y tocá «Reconocer rostro».";
+  }
+}
+function selectFaceBox(box,scrollToUpload){
+  selection={shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h};
+  facePicked=true; tool="face";
+  refreshSelUI(); draw(); updateFaceInfo();
+  if(scrollToUpload){
+    notice("Rostro marcado ✓ Ahora subí tu foto y queda justo ahí.");
+    setTimeout(function(){ $("faceUploadLabel").scrollIntoView({behavior:"smooth",block:"center"}) },380);
+  }
+}
+function cleanThumbCanvas(){
+  var cv=$("cv"), c=document.createElement("canvas"), o=state.opts;
+  c.width=cv.width; c.height=cv.height;
+  var ctx=c.getContext("2d");
+  ctx.fillStyle="#111827"; ctx.fillRect(0,0,c.width,c.height);
+  if(img&&img.naturalWidth){
+    var sw=img.naturalWidth, sh=imgCrop?img.naturalHeight*.75:img.naturalHeight;
+    var sy=imgCrop?img.naturalHeight*.125:0;
+    var s=Math.max(c.width/sw,c.height/sh)*o.zoom;
+    var dw=sw*s, dh=sh*s;
+    ctx.drawImage(img,0,sy,sw,sh,(c.width-dw)/2+o.offX*c.width,(c.height-dh)/2+o.offY*c.height,dw,dh);
+  }
+  return c;
+}
+function newFaceDetector(){
+  try{ return new window.FaceDetector({fastMode:false,maxDetectedFaces:10}) }
+  catch(e){ return new window.FaceDetector() }
+}
+function manualFaceMode(msg){
+  faces=[]; facePicked=false; selection=null; tool="face";
+  refreshSelUI(); draw(); updateFaceInfo(msg);
+  notice("Tocá el rostro en la miniatura para marcarlo.");
+  setTimeout(function(){ $("cvwrap").scrollIntoView({behavior:"smooth",block:"center"}) },120);
+}
+$("faceBtn").onclick=function(){
+  if(!img||!img.naturalWidth){ notice("Primero elegí una portada en «Portadas virales» o subí una foto."); return }
+  if(!window.FaceDetector){
+    manualFaceMode("<b>Tu celular no reconoce caras solo en esta página</b>, pero es fácil: tocá el rostro en la miniatura, justo en el centro de la cara. Arrastrando el dedo ajustás el tamaño del óvalo.");
+    return;
+  }
+  var btn=$("faceBtn"), txt=$("faceBtnText");
+  btn.disabled=true; txt.textContent="Buscando rostros…";
+  var src;
+  try{ src=cleanThumbCanvas() }catch(e){ src=null }
+  if(!src){ btn.disabled=false; txt.textContent="1 · Reconocer rostro";
+    manualFaceMode("<b>No pude revisar esta imagen.</b> Tocá el rostro con el dedo en la miniatura y queda marcado igual."); return }
+  var det;
+  try{ det=newFaceDetector() }catch(e){ det=null }
+  if(!det){ btn.disabled=false; txt.textContent="1 · Reconocer rostro";
+    manualFaceMode("<b>Tu celular no reconoce caras solo en esta página</b>, pero es fácil: tocá el rostro en la miniatura, justo en el centro de la cara."); return }
+  det.detect(src).then(function(found){
+    btn.disabled=false; txt.textContent="1 · Reconocer rostro";
+    var boxes=(found||[]).map(function(f){
+      var b=f.boundingBox; if(!b) return null;
+      var cx=(b.x+b.width/2)/src.width, cy=(b.y+b.height/2)/src.height;
+      var w=(b.width/src.width)*1.3;
+      var box=faceBoxAt(cx,cy,Math.max(w,.08));
+      box.h=Math.min(.92,Math.max(box.h,(b.height/src.height)*1.4));
+      box.y=Math.min(1-box.h,Math.max(0,cy-box.h/2));
+      return box;
+    }).filter(function(b){ return b&&b.w>.04&&b.h>.04 });
+    boxes.sort(function(a,b){ return b.w*b.h-a.w*a.h });
+    boxes=boxes.slice(0,8);
+    if(!boxes.length){
+      manualFaceMode("<b>No encontré un rostro claro.</b> Tocalo vos con el dedo en la miniatura, justo en el centro de la cara, y queda marcado igual.");
+      return;
+    }
+    faces=boxes; facePicked=false; selection=null; tool="face";
+    refreshSelUI(); draw(); updateFaceInfo();
+    notice("Encontré "+boxes.length+(boxes.length===1?" rostro":" rostros")+" ✓ Tocá la cara que querés reemplazar.");
+    setTimeout(function(){ $("cvwrap").scrollIntoView({behavior:"smooth",block:"center"}) },120);
+  }).catch(function(){
+    btn.disabled=false; txt.textContent="1 · Reconocer rostro";
+    manualFaceMode("<b>No pude reconocer caras en esta imagen.</b> Tocá el rostro con el dedo en la miniatura y queda marcado igual.");
+  });
+};
+$("faceUpload").onchange=function(e){
+  var f=e.target.files[0]; e.target.value="";
+  if(!f) return;
+  if(!selection||!facePicked){
+    notice("Primero tocá «Reconocer rostro» y marcá la cara que querés cambiar.");
+    $("faceBtn").scrollIntoView({behavior:"smooth",block:"center"});
+    return;
+  }
+  var box={x:selection.x,y:selection.y,w:selection.w,h:selection.h};
+  var url=URL.createObjectURL(f), im=new Image();
+  im.onload=function(){
+    function place(focusX,focusY,srcZoom){
+      layers.push({kind:"erase",shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h,
+        patch:makeErasePatch({shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h}),
+        scale:1,baseW:box.w,baseH:box.h});
+      faces=[]; facePicked=false;
+      addLayer({kind:"photo",shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h,img:im,
+        focusX:focusX,focusY:focusY,srcZoom:srcZoom});
+      updateFaceInfo("<b>¡Listo, tu rostro quedó ahí! ✓</b> Arrastralo con el dedo si querés moverlo, pellizcá con dos dedos para el tamaño, y después descargá tu miniatura.");
+      notice("✓ Tu rostro reemplazó al de la portada. Ajustalo y descargá.");
+      setTimeout(function(){ $("cvwrap").scrollIntoView({behavior:"smooth",block:"center"}) },150);
+    }
+    if(window.FaceDetector){
+      var det=null;
+      try{ det=newFaceDetector() }catch(err){}
+      if(det){
+        det.detect(im).then(function(found){
+          if(found&&found.length&&found[0].boundingBox){
+            var b=found[0].boundingBox, iw=im.naturalWidth, ih=im.naturalHeight;
+            var cv=$("cv"), lw=box.w*cv.width, lh=box.h*cv.height;
+            var s0=Math.max(lw/iw,lh/ih);
+            var sW=(lw*.8)/(b.width), sH=(lh*.86)/(b.height);
+            var zoom=Math.min(3.2,Math.max(1,Math.min(sW,sH)/s0));
+            place((b.x+b.width/2)/iw,(b.y+b.height/2)/ih,zoom);
+          }else place(.5,.34,1.25);
+        }).catch(function(){ place(.5,.34,1.25) });
+        return;
+      }
+    }
+    place(.5,.34,1.25);
+  };
+  im.onerror=function(){ notice("No se pudo cargar esa foto.") };
+  im.src=url;
+};
 function refreshSelUI(){
   var hasSel=!!selection, hasLayer=activeLayer>=0&&!!layers[activeLayer];
   $("eraseBtn").disabled=!hasSel; $("cutBtn").disabled=!hasSel; $("copyBtn").disabled=!hasSel;
@@ -1076,7 +1254,10 @@ function refreshSelUI(){
   });
   var cv=$("cv");
   cv.className = tool==="move" ? "moving" : (tool==="none" ? "" : "marking");
-  if(hasSel){
+  $("faceUploadLabel").classList.toggle("ready",!!(facePicked&&selection));
+  if(facePicked&&hasSel){
+    $("selInfo").innerHTML="<b>Rostro marcado ✓</b> Subí tu foto en el panel de arriba y queda justo en ese óvalo.";
+  }else if(hasSel){
     $("selInfo").innerHTML="<b>Parte marcada ✓</b> Ahora tocá <b>Borrar esa parte</b>, <b>Recortar y moverla</b>, o subí tu foto para ponerla justo ahí.";
   }else if(hasLayer){
     var L=layers[activeLayer];
@@ -1091,14 +1272,17 @@ function refreshSelUI(){
 }
 function setTool(t){
   tool = (tool===t) ? "none" : t;
-  refreshSelUI(); draw();
+  if(tool!=="face") facePicked=false;
+  refreshSelUI(); draw(); updateFaceInfo();
   if(tool==="rect"||tool==="ellipse") notice("Arrastrá el dedo sobre la miniatura para marcar la parte.");
+  if(tool==="face") notice("Tocá el rostro en la miniatura. Arrastrá para ajustar el óvalo.");
   if(tool==="move") notice("Arrastrá la capa con el dedo. Pellizcá con dos dedos para el tamaño.");
 }
 Array.prototype.forEach.call(document.querySelectorAll("#toolPills .pill"),function(b){
   b.onclick=function(){ setTool(b.dataset.tool) };
 });
 function addLayer(L){
+  facePicked=false;
   L.scale=1; L.baseW=L.w; L.baseH=L.h;
   layers.push(L); activeLayer=layers.length-1;
   selection=null; tool="move"; refreshSelUI(); draw();
@@ -1163,7 +1347,7 @@ $("undoLayerBtn").onclick=function(){
   notice("Última capa quitada.");
 };
 $("clearLayersBtn").onclick=function(){
-  layers=[]; selection=null; activeLayer=-1; refreshSelUI(); draw();
+  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; refreshSelUI(); updateFaceInfo(); draw();
   notice("Todas las capas quitadas. La miniatura volvió a la original.");
 };
 /* dedo sobre la miniatura: marcar, mover y pellizcar */
@@ -1195,7 +1379,24 @@ $("clearLayersBtn").onclick=function(){
       pinch={dist:Math.hypot(a.x-b.x,a.y-b.y)||.01, scale:layers[activeLayer].scale||1};
       drag=null; return;
     }
-    if(tool==="rect"||tool==="ellipse"){
+    if(tool==="face"){
+      var hit=-1;
+      for(var fi=faces.length-1;fi>=0;fi--){
+        var F=faces[fi];
+        var fdx=(p.x-(F.x+F.w/2))/(F.w/2), fdy=(p.y-(F.y+F.h/2))/(F.h/2);
+        if(fdx*fdx+fdy*fdy<=1.15){ hit=fi; break }
+      }
+      if(hit>=0){
+        var B=faces[hit];
+        drag={kind:"faceMove",dx:p.x-(B.x+B.w/2),dy:p.y-(B.y+B.h/2),w:B.w,h:B.h,moved:false};
+        selectFaceBox(B,false);
+      }else{
+        var defW=cv.width>cv.height?.20:.42;
+        drag={kind:"faceSize",cx:p.x,cy:p.y};
+        selectFaceBox(faceBoxAt(p.x,p.y,defW),false);
+      }
+    }else if(tool==="rect"||tool==="ellipse"){
+      facePicked=false;
       drag={kind:"sel",x0:p.x,y0:p.y};
       selection={shape:tool,x:p.x,y:p.y,w:0,h:0};
       draw();
@@ -1219,7 +1420,15 @@ $("clearLayersBtn").onclick=function(){
       return;
     }
     if(!drag) return;
-    if(drag.kind==="sel"&&selection){
+    if(drag.kind==="faceSize"){
+      var wNorm=Math.max(.07,Math.abs(p.x-drag.cx)*2);
+      if(wNorm>.075) selectFaceBox(faceBoxAt(drag.cx,drag.cy,wNorm),false);
+    }else if(drag.kind==="faceMove"&&selection){
+      drag.moved=true;
+      var nb=faceBoxAt(p.x-drag.dx,p.y-drag.dy,drag.w);
+      nb.h=drag.h; nb.y=Math.min(1-nb.h,Math.max(0,p.y-drag.dy-nb.h/2));
+      selectFaceBox(nb,false);
+    }else if(drag.kind==="sel"&&selection){
       selection.x=Math.min(drag.x0,p.x); selection.y=Math.min(drag.y0,p.y);
       selection.w=Math.abs(p.x-drag.x0); selection.h=Math.abs(p.y-drag.y0);
       draw();
@@ -1234,6 +1443,9 @@ $("clearLayersBtn").onclick=function(){
   function end(e){
     delete pointers[e.pointerId];
     if(Object.keys(pointers).length<2) pinch=null;
+    if(drag&&(drag.kind==="faceSize"||drag.kind==="faceMove")&&selection){
+      selectFaceBox(selection,true);
+    }
     if(drag&&drag.kind==="sel"){
       if(!selection||selection.w<.03||selection.h<.03){
         selection=null;
