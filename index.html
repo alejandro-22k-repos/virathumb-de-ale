@@ -353,6 +353,17 @@ canvas#cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 22px 50px rgba(0,0,
 .facebtn:hover{transform:translateY(-2px)}
 .facebtn:disabled{opacity:.55;cursor:wait}
 .facebtn svg{flex:0 0 auto}
+.cancelbar{position:fixed;left:50%;transform:translateX(-50%);width:min(1088px,calc(100% - 24px));bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:40;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;padding:10px;border-radius:20px;background:linear-gradient(135deg,rgba(255,255,255,.18),rgba(255,255,255,.06) 55%,rgba(255,255,255,.10));-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);border:1px solid rgba(255,255,255,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 18px 42px rgba(0,0,0,.42)}
+.cancelbtn,.undobtn{border-radius:14px;padding:16px 8px;font-weight:900;font-size:16px;line-height:1.2;min-height:56px}
+.cancelbtn{background:linear-gradient(145deg,rgba(255,105,97,.96),rgba(255,59,48,.88) 52%,rgba(190,18,12,.94));border:1px solid rgba(255,255,255,.55);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.65),0 12px 28px rgba(255,59,48,.34)}
+.undobtn{background:linear-gradient(145deg,rgba(255,238,130,.98),rgba(255,214,10,.9) 52%,rgba(240,165,0,.94));border:1px solid rgba(255,255,255,.65);color:var(--accent-ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.85),0 12px 28px rgba(255,214,10,.28)}
+.cancelbtn:disabled,.undobtn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
+.cancelbtn:disabled:active,.undobtn:disabled:active{transform:none}
+.cancelbar p{grid-column:1/-1;margin:0;text-align:center;color:var(--dim);font-size:13.5px;font-weight:700;line-height:1.4}
+.cancelbar p b{color:#fff}
+@media(max-width:560px){.cancelbtn,.undobtn{font-size:14.5px;padding:15px 4px}}
+#tab-editor{padding-bottom:150px}
+@media(prefers-reduced-transparency:reduce){.cancelbar{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(20,27,46,.97)}}
 .upload.ready{border-color:var(--accent);background:rgba(255,214,10,.16);color:var(--accent);animation:faceReady 1.4s ease-in-out infinite}
 @keyframes faceReady{50%{box-shadow:0 0 0 5px rgba(255,214,10,.18)}}
 </style>
@@ -419,6 +430,11 @@ canvas#cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 22px 50px rgba(0,0,
     </div>
     <p class="sub" id="imgLabel">Elegí una portada en «Portadas virales» o subí tu foto.</p>
     <div class="cvwrap" id="cvwrap"><canvas id="cv" width="1280" height="720" aria-label="Vista previa de tu miniatura"></canvas></div>
+    <div class="cancelbar" aria-label="Cancelar o deshacer">
+      <button class="cancelbtn" id="cancelBtn" disabled>✕ Cancelar selección</button>
+      <button class="undobtn" id="undoBtn" disabled>↩ Deshacer último cambio</button>
+      <p id="cancelHint">¿No te gusta una parte? Marcala y tocá <b>Cancelar</b>, o <b>Deshacer</b> si ya la cambiaste.</p>
+    </div>
 
     <button class="bigsave" id="dlJpg">⬇ Guardar y descargar JPG<small>Se guarda en Mis miniaturas y baja a tu celular</small></button>
     <div class="actions">
@@ -459,7 +475,7 @@ canvas#cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 22px 50px rgba(0,0,
     </div>
     <div class="pills">
       <button class="pill" id="shapeBtn">Cambiar forma de la capa</button>
-      <button class="pill" id="undoLayerBtn">Deshacer última capa</button>
+      <button class="pill" id="undoLayerBtn">↩ Deshacer último cambio</button>
       <button class="pill" id="clearLayersBtn">Quitar todas las capas</button>
     </div>
     <p class="sec-sub">Con «Mover capa» arrastrás la foto o el recorte con el dedo, y pellizcando con dos dedos cambiás su tamaño.</p>
@@ -533,6 +549,7 @@ var img = null, mine = [], imgCrop = false;
 state.results = []; state.live = false; state.page = 1; state.cache = {}; state.searchToken = 0;
 var layers = [], selection = null, tool = "none", activeLayer = -1;
 var faces = [], facePicked = false;
+var undoHistory = [];
 
 function $(id){return document.getElementById(id)}
 function norm(s){return (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
@@ -814,7 +831,7 @@ Array.prototype.forEach.call(document.querySelectorAll(".step"),function(b){ b.o
 /* ---------- editor ---------- */
 function usarPlantilla(d){
   state.template=d;
-  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; refreshSelUI(); updateFaceInfo();
+  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; undoHistory=[]; tool="none"; refreshSelUI(); updateFaceInfo();
   loadImg(d.img, "Plantilla de "+d.channel+" • "+d.viewsText, !!d.crop);
   if(!$("tema").value) $("tema").value=d.title;
   state.opts.zoom=1; state.opts.offX=0; state.opts.offY=0;
@@ -842,7 +859,7 @@ $("upload").onchange=function(e){
   var f=e.target.files[0]; if(!f) return;
   state.template=null;
   var rb=$("reaBtn"); rb.disabled=true; rb.textContent="Elegí una plantilla para analizar";
-  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; refreshSelUI(); updateFaceInfo();
+  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; undoHistory=[]; tool="none"; refreshSelUI(); updateFaceInfo();
   loadImg(URL.createObjectURL(f),"Tu foto",false);
   showTab("editor");
 };
@@ -1214,13 +1231,14 @@ $("faceUpload").onchange=function(e){
   var url=URL.createObjectURL(f), im=new Image();
   im.onload=function(){
     function place(focusX,focusY,srcZoom){
+      pushHistory("el reemplazo de ese rostro");
       layers.push({kind:"erase",shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h,
         patch:makeErasePatch({shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h}),
         scale:1,baseW:box.w,baseH:box.h});
       faces=[]; facePicked=false;
       addLayer({kind:"photo",shape:"ellipse",x:box.x,y:box.y,w:box.w,h:box.h,img:im,
-        focusX:focusX,focusY:focusY,srcZoom:srcZoom});
-      updateFaceInfo("<b>¡Listo, tu rostro quedó ahí! ✓</b> Arrastralo con el dedo si querés moverlo, pellizcá con dos dedos para el tamaño, y después descargá tu miniatura.");
+        focusX:focusX,focusY:focusY,srcZoom:srcZoom},true);
+      updateFaceInfo("<b>¡Listo, tu rostro quedó ahí! ✓</b> Arrastralo con el dedo si querés moverlo, pellizcá con dos dedos para el tamaño. Si no te gusta, tocá <b>↩ Deshacer último cambio</b> debajo de la miniatura.");
       notice("✓ Tu rostro reemplazó al de la portada. Ajustalo y descargá.");
       setTimeout(function(){ $("cvwrap").scrollIntoView({behavior:"smooth",block:"center"}) },150);
     }
@@ -1246,7 +1264,52 @@ $("faceUpload").onchange=function(e){
   im.onerror=function(){ notice("No se pudo cargar esa foto.") };
   im.src=url;
 };
+/* ---------- cancelar selección y deshacer el último cambio ---------- */
+function pushHistory(label){
+  undoHistory.push({label:label,
+    layers:layers.map(function(L){ var c={}; for(var k in L) c[k]=L[k]; return c }),
+    activeLayer:activeLayer});
+  if(undoHistory.length>30) undoHistory.shift();
+  refreshCancelUI();
+}
+function refreshCancelUI(){
+  var cb=$("cancelBtn"), ub=$("undoBtn"), hint=$("cancelHint");
+  if(!cb||!ub||!hint) return;
+  var canCancel=!!(selection||faces.length||facePicked||tool!=="none");
+  cb.disabled=!canCancel;
+  ub.disabled=!undoHistory.length;
+  if(facePicked&&selection) hint.innerHTML="Rostro marcado: si no es ese, tocá <b>✕ Cancelar selección</b> y marcalo de nuevo.";
+  else if(selection) hint.innerHTML="Parte marcada: si no te gusta, tocá <b>✕ Cancelar selección</b> y tu miniatura queda como estaba.";
+  else if(faces.length) hint.innerHTML="Rostros marcados en la miniatura: tocá <b>✕ Cancelar selección</b> para quitar las marcas.";
+  else if(tool==="move") hint.innerHTML="Capa puesta: si no te gusta, tocá <b>↩ Deshacer último cambio</b> para quitarla. <b>✕ Cancelar</b> solo sale de moverla.";
+  else if(tool!=="none") hint.innerHTML="Estás marcando una parte: tocá <b>✕ Cancelar selección</b> para salir sin cambiar nada.";
+  else if(undoHistory.length) hint.innerHTML="¿No te gusta el último cambio? Tocá <b>↩ Deshacer último cambio</b> y vuelve como estaba antes.";
+  else hint.innerHTML="¿No te gusta una parte? Marcala y tocá <b>Cancelar</b>, o <b>Deshacer</b> si ya la cambiaste.";
+}
+function cancelSelection(){
+  if(!(selection||faces.length||facePicked||tool!=="none")){
+    notice("No hay ninguna marca para cancelar. Marcá un rostro o una parte primero.");
+    return;
+  }
+  selection=null; faces=[]; facePicked=false; tool="none";
+  refreshSelUI(); draw(); updateFaceInfo();
+  notice("✕ Cancelado. La marca se quitó y tu miniatura quedó como estaba.");
+}
+function undoLast(){
+  if(!undoHistory.length){ notice("No hay ningún cambio para deshacer todavía."); return }
+  var h=undoHistory.pop();
+  layers=h.layers;
+  activeLayer=(h.activeLayer>=0&&h.activeLayer<layers.length)?h.activeLayer:(layers.length?layers.length-1:-1);
+  selection=null; faces=[]; facePicked=false;
+  tool=layers.length?"move":"none";
+  refreshSelUI(); draw();
+  updateFaceInfo("<b>Deshecho ✓</b> Se canceló "+h.label+". Podés marcar otra parte o tocar <b>↩ Deshacer</b> de nuevo para seguir volviendo atrás.");
+  notice("↩ Deshecho: se canceló "+h.label+".");
+}
+$("cancelBtn").onclick=cancelSelection;
+$("undoBtn").onclick=undoLast;
 function refreshSelUI(){
+  refreshCancelUI();
   var hasSel=!!selection, hasLayer=activeLayer>=0&&!!layers[activeLayer];
   $("eraseBtn").disabled=!hasSel; $("cutBtn").disabled=!hasSel; $("copyBtn").disabled=!hasSel;
   Array.prototype.forEach.call(document.querySelectorAll("#toolPills .pill"),function(b){
@@ -1256,9 +1319,9 @@ function refreshSelUI(){
   cv.className = tool==="move" ? "moving" : (tool==="none" ? "" : "marking");
   $("faceUploadLabel").classList.toggle("ready",!!(facePicked&&selection));
   if(facePicked&&hasSel){
-    $("selInfo").innerHTML="<b>Rostro marcado ✓</b> Subí tu foto en el panel de arriba y queda justo en ese óvalo.";
+    $("selInfo").innerHTML="<b>Rostro marcado ✓</b> Subí tu foto en el panel de arriba y queda justo en ese óvalo. Si no es ese rostro, tocá <b>✕ Cancelar selección</b> debajo de la miniatura.";
   }else if(hasSel){
-    $("selInfo").innerHTML="<b>Parte marcada ✓</b> Ahora tocá <b>Borrar esa parte</b>, <b>Recortar y moverla</b>, o subí tu foto para ponerla justo ahí.";
+    $("selInfo").innerHTML="<b>Parte marcada ✓</b> Ahora tocá <b>Borrar esa parte</b>, <b>Recortar y moverla</b>, o subí tu foto para ponerla justo ahí. Si no te gusta la marca, tocá <b>✕ Cancelar selección</b>.";
   }else if(hasLayer){
     var L=layers[activeLayer];
     $("selInfo").innerHTML="<b>Capa lista ✓</b> Arrastrala con el dedo sobre la miniatura, pellizcá para el tamaño o usá los controles de abajo.";
@@ -1281,7 +1344,8 @@ function setTool(t){
 Array.prototype.forEach.call(document.querySelectorAll("#toolPills .pill"),function(b){
   b.onclick=function(){ setTool(b.dataset.tool) };
 });
-function addLayer(L){
+function addLayer(L,skipHistory,label){
+  if(!skipHistory) pushHistory(label||"la foto o recorte que pusiste");
   facePicked=false;
   L.scale=1; L.baseW=L.w; L.baseH=L.h;
   layers.push(L); activeLayer=layers.length-1;
@@ -1289,13 +1353,15 @@ function addLayer(L){
 }
 $("eraseBtn").onclick=function(){
   if(!selection) return;
+  pushHistory("el borrado de esa parte");
   var sel=selection;
   layers.push({kind:"erase",shape:sel.shape,x:sel.x,y:sel.y,w:sel.w,h:sel.h,patch:makeErasePatch(sel),scale:1,baseW:sel.w,baseH:sel.h});
   selection=null; activeLayer=-1; refreshSelUI(); draw();
-  notice("✓ Esa parte quedó borrada. Ahora podés subir tu foto y ponerla ahí.");
+  notice("✓ Esa parte quedó borrada. Si no te gusta, tocá ↩ Deshacer último cambio.");
 };
 function cutSelection(eraseOriginal){
   if(!selection) return;
+  pushHistory(eraseOriginal?"el recorte de esa parte":"la copia de esa parte");
   var sel=selection, src=baseCanvas(), W=src.width, H=src.height;
   var snap=document.createElement("canvas");
   snap.width=Math.max(8,Math.round(sel.w*W)); snap.height=Math.max(8,Math.round(sel.h*H));
@@ -1303,7 +1369,7 @@ function cutSelection(eraseOriginal){
   if(eraseOriginal){
     layers.push({kind:"erase",shape:sel.shape,x:sel.x,y:sel.y,w:sel.w,h:sel.h,patch:makeErasePatch(sel),scale:1,baseW:sel.w,baseH:sel.h});
   }
-  addLayer({kind:"cut",shape:sel.shape,x:sel.x,y:sel.y,w:sel.w,h:sel.h,img:snap});
+  addLayer({kind:"cut",shape:sel.shape,x:sel.x,y:sel.y,w:sel.w,h:sel.h,img:snap},true);
   notice(eraseOriginal?"✓ Recortado. Arrastralo a donde quieras.":"✓ Copiado. Arrastrá la copia a donde quieras.");
 }
 $("cutBtn").onclick=function(){ cutSelection(true) };
@@ -1332,23 +1398,24 @@ function scaleActiveLayer(scale){
   L.x=cx-L.w/2; L.y=cy-L.h/2;
   refreshSelUI(); draw();
 }
+["layerSize","layerX","layerY"].forEach(function(id){
+  $(id).addEventListener("pointerdown",function(){ if(layers[activeLayer]) pushHistory("el ajuste de la capa") });
+});
 $("layerSize").oninput=function(){ scaleActiveLayer(parseFloat(this.value)) };
 $("layerX").oninput=function(){ var L=layers[activeLayer]; if(!L)return; L.x=parseFloat(this.value)-L.w/2; draw() };
 $("layerY").oninput=function(){ var L=layers[activeLayer]; if(!L)return; L.y=parseFloat(this.value)-L.h/2; draw() };
 $("shapeBtn").onclick=function(){
   var L=layers[activeLayer];
   if(!L){ notice("Primero poné una foto o un recorte."); return }
+  pushHistory("el cambio de forma de la capa");
   L.shape = L.shape==="ellipse" ? "rect" : "ellipse";
   draw(); notice("Forma de la capa: "+(L.shape==="ellipse"?"círculo":"rectángulo")+".");
 };
-$("undoLayerBtn").onclick=function(){
-  if(!layers.length){ notice("No hay capas para deshacer."); return }
-  layers.pop(); activeLayer=layers.length-1; refreshSelUI(); draw();
-  notice("Última capa quitada.");
-};
+$("undoLayerBtn").onclick=function(){ undoLast() };
 $("clearLayersBtn").onclick=function(){
-  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; refreshSelUI(); updateFaceInfo(); draw();
-  notice("Todas las capas quitadas. La miniatura volvió a la original.");
+  if(layers.length) pushHistory("quitar todas las capas");
+  layers=[]; selection=null; activeLayer=-1; faces=[]; facePicked=false; tool="none"; refreshSelUI(); updateFaceInfo(); draw();
+  notice("Todas las capas quitadas. Si fue sin querer, tocá ↩ Deshacer último cambio.");
 };
 /* dedo sobre la miniatura: marcar, mover y pellizcar */
 (function(){
@@ -1413,6 +1480,7 @@ $("clearLayersBtn").onclick=function(){
     var p=pos(e); pointers[e.pointerId]=p;
     var ids=Object.keys(pointers);
     if(pinch && ids.length>=2 && activeLayer>=0){
+      if(!pinch.historyPushed){ pinch.historyPushed=true; pushHistory("el tamaño de la capa") }
       var a=pointers[ids[0]], b=pointers[ids[1]];
       var d=Math.hypot(a.x-b.x,a.y-b.y)||.01;
       var s=Math.min(2.6,Math.max(.25,pinch.scale*d/pinch.dist));
@@ -1433,6 +1501,7 @@ $("clearLayersBtn").onclick=function(){
       selection.w=Math.abs(p.x-drag.x0); selection.h=Math.abs(p.y-drag.y0);
       draw();
     }else if(drag.kind==="move"&&layers[activeLayer]){
+      if(!drag.historyPushed){ drag.historyPushed=true; pushHistory("el movimiento de la capa") }
       var L=layers[activeLayer];
       L.x=Math.min(1-L.w*.2,Math.max(-L.w*.8,p.x-drag.dx));
       L.y=Math.min(1-L.h*.2,Math.max(-L.h*.8,p.y-drag.dy));
