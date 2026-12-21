@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://alejandro-22k-repos.github.io/virathumb-de-ale/sitemap.xml
+Sitemap: https://virathumb.pages.dev/sitemap.xml
