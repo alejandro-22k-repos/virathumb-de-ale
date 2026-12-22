@@ -2374,6 +2374,51 @@ fetch("https://abacus.jasoncameron.dev/"+accion+"/virathumb-de-ale-alejandro/vis
 }).catch(function(){});
 }catch(e){}})();
 </script>
+
+<section id="vt-vote" aria-label="¿Te gustó ViraThumb?" style="max-width:560px;margin:28px auto 4px;padding:20px 16px;text-align:center;background:#16162a;border:1px solid #2a2a4a;border-radius:16px;box-sizing:border-box">
+<h2 style="margin:0 0 6px;font-size:22px">¿Te gustó ViraThumb?</h2>
+<p style="margin:0 0 16px;opacity:.85">Tu voto ayuda a mejorar la página. Sin registro.</p>
+<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+<button id="vt-like" type="button" aria-pressed="false" style="min-height:52px;padding:12px 20px;border-radius:999px;border:2px solid #3a3a5e;background:#1e1e38;color:#fff;font-size:17px;cursor:pointer">👍 Me gusta <strong id="vt-like-count">…</strong></button>
+<button id="vt-dislike" type="button" aria-pressed="false" style="min-height:52px;padding:12px 20px;border-radius:999px;border:2px solid #3a3a5e;background:#1e1e38;color:#fff;font-size:17px;cursor:pointer">👎 No me gusta <strong id="vt-dislike-count">…</strong></button>
+</div>
+<p id="vt-vote-msg" aria-live="polite" style="min-height:20px;margin:10px 0 0;font-size:14px;opacity:.9"></p>
+</section>
+<script>
+(function(){
+var KEY='virathumb-vote';
+var mine=null; try{mine=localStorage.getItem(KEY);}catch(e){}
+if(mine!=='like'&&mine!=='dislike')mine=null;
+var btns={like:document.getElementById('vt-like'),dislike:document.getElementById('vt-dislike')};
+var nums={like:document.getElementById('vt-like-count'),dislike:document.getElementById('vt-dislike-count')};
+var msg=document.getElementById('vt-vote-msg');
+function paint(c){
+ if(c){nums.like.textContent=c.like;nums.dislike.textContent=c.dislike;}
+ ['like','dislike'].forEach(function(k){
+  var on=mine===k;
+  btns[k].setAttribute('aria-pressed',on?'true':'false');
+  btns[k].style.borderColor=on?'#7c5cff':'#3a3a5e';
+  btns[k].style.background=on?'#33256e':'#1e1e38';
+ });
+ msg.textContent=mine?'¡Gracias por tu voto! Podés cambiarlo cuando quieras.':'';
+}
+function busy(b){btns.like.disabled=b;btns.dislike.disabled=b;}
+paint(null);
+fetch('/api/vote').then(function(r){return r.json();}).then(paint).catch(function(){msg.textContent='No se pudo cargar el contador.';});
+['like','dislike'].forEach(function(k){
+ btns[k].addEventListener('click',function(){
+  var next=mine===k?null:k;
+  busy(true);
+  fetch('/api/vote',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({vote:next,previous:mine})})
+  .then(function(r){if(!r.ok)throw new Error('vote');return r.json();})
+  .then(function(c){mine=next;try{if(mine)localStorage.setItem(KEY,mine);else localStorage.removeItem(KEY);}catch(e){}paint(c);})
+  .catch(function(){msg.textContent='No se pudo guardar tu voto. Probá de nuevo.';})
+  .then(function(){busy(false);});
+ });
+});
+})();
+</script>
+
 <footer style="text-align:center;padding:20px"><a href="/privacidad.html">Privacidad</a> | <a href="/sobre-y-contacto.html">Sobre y contacto</a></footer>
 </body>
 </html>
