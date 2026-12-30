@@ -492,6 +492,15 @@ details.panel>.adv-body{padding:0 16px 16px}
     <button class="tab" data-tab="mias" role="tab">Mis miniaturas</button>
   </div>
   <p class="notice" id="notice" role="status"></p>
+  <!-- Anuncios Adcash aprobados por Ale: banner 300x250 + In-Page Push discreto -->
+  <div id="adcash-banner" style="display:flex;justify-content:center;margin:18px auto;max-width:320px;min-height:250px">
+    <script id="aclib" type="text/javascript" src="//acscdn.com/script/aclib.js"></script>
+    <script type="text/javascript">
+        aclib.runBanner({
+            zoneId: '12612914',
+        });
+    </script>
+  </div>
 
   <section id="tab-buscar">
     <div class="headrow">
@@ -2420,5 +2429,11 @@ fetch('/api/vote').then(function(r){return r.json();}).then(paint).catch(functio
 
 <footer style="text-align:center;padding:20px"><a href="/privacidad.html">Privacidad</a> | <a href="/sobre-y-contacto.html">Sobre y contacto</a></footer>
 <script>document.querySelector('.tabs').after(document.getElementById('vt-vote'));</script>
+<script type="text/javascript">
+    aclib.runInPagePush({
+        zoneId: '12612922',
+        maxAds: 2,
+    });
+</script>
 </body>
 </html>
